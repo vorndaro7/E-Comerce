@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/cart_item.dart';
 import '../models/product.dart';
+import '../services/catalog_service.dart';
+import 'admin/admin_dashboard_screen.dart';
 import 'cart_screen.dart';
 import 'favorite_screen.dart';
 import 'login_screen.dart';
@@ -22,29 +24,37 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedCategory = 'All';
   String _searchQuery = '';
   final List<CartItem> _cartItems = [];
+  final CatalogService _catalogService = CatalogService.instance;
 
-  final List<String> _categories = [
-    'All',
-    'Electronics',
-    'Fashion',
-    'Shoes',
-    'Accessories',
-  ];
-
-  late List<Product> _products;
+  bool get _isAdmin =>
+      widget.userEmail.toLowerCase().contains('admin') ||
+      widget.userEmail.toLowerCase().contains('vorn') ||
+      widget.userEmail.toLowerCase().contains('khoun');
 
   @override
   void initState() {
     super.initState();
-    _products = Product.sampleProducts;
+    _catalogService.addListener(_onCatalogChanged);
+  }
+
+  @override
+  void dispose() {
+    _catalogService.removeListener(_onCatalogChanged);
+    super.dispose();
+  }
+
+  void _onCatalogChanged() {
+    if (mounted) setState(() {});
   }
 
   int get _totalCartCount {
     return _cartItems.fold(0, (sum, item) => sum + item.quantity);
   }
 
+  List<String> get _categories => _catalogService.categoryNames;
+
   List<Product> get _filteredProducts {
-    return _products.where((product) {
+    return _catalogService.products.where((product) {
       final matchesCategory =
           _selectedCategory == 'All' || product.category == _selectedCategory;
       final matchesSearch = product.name
@@ -84,9 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _toggleFavorite(Product product) {
-    setState(() {
-      product.isFavorite = !product.isFavorite;
-    });
+    _catalogService.toggleFavorite(product.id);
   }
 
   void _updateCartQuantity(CartItem item, int delta) {
@@ -139,12 +147,34 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Hello, ${widget.userEmail.split('@').first}',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                Text(
+                  'Hello, ${widget.userEmail.split('@').first}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (_isAdmin) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'ADMIN',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
             Text(
               'Explore your favorite items',
@@ -156,6 +186,20 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          if (_isAdmin)
+            IconButton(
+              icon: const Icon(Icons.admin_panel_settings, color: Colors.indigo),
+              tooltip: 'Admin Panel',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        AdminDashboardScreen(adminEmail: widget.userEmail),
+                  ),
+                );
+              },
+            ),
           Stack(
             alignment: Alignment.center,
             children: [
@@ -249,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return _buildHomeTab(theme);
       case 1:
         return FavoriteScreen(
-          products: _products,
+          products: _catalogService.products,
           onToggleFavorite: _toggleFavorite,
           onAddToCart: _addToCart,
         );
