@@ -1,5 +1,3 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class Product {
@@ -26,32 +24,6 @@ class Product {
     required this.description,
     this.isFavorite = false,
   });
-
-  Product copyWith({
-    String? id,
-    String? name,
-    String? category,
-    double? price,
-    double? rating,
-    String? image,
-    IconData? icon,
-    Color? color,
-    String? description,
-    bool? isFavorite,
-  }) {
-    return Product(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      category: category ?? this.category,
-      price: price ?? this.price,
-      rating: rating ?? this.rating,
-      image: image ?? this.image,
-      icon: icon ?? this.icon,
-      color: color ?? this.color,
-      description: description ?? this.description,
-      isFavorite: isFavorite ?? this.isFavorite,
-    );
-  }
 
   static List<Product> sampleProducts = [
     Product(
@@ -139,19 +111,9 @@ class ProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    String imagePath = product.image.trim();
-
-    if (imagePath.isEmpty) {
-      return _buildFallback();
-    }
-
-    // 1. Web URL / Blob / Data URI
-    if (imagePath.startsWith('http://') ||
-        imagePath.startsWith('https://') ||
-        imagePath.startsWith('blob:') ||
-        imagePath.startsWith('data:')) {
+    if (product.image.startsWith('http://') || product.image.startsWith('https://')) {
       return Image.network(
-        imagePath,
+        product.image,
         width: width,
         height: height,
         fit: fit,
@@ -172,41 +134,17 @@ class ProductImage extends StatelessWidget {
           );
         },
       );
+    } else if (product.image.isNotEmpty) {
+      return Image.asset(
+        product.image,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      );
+    } else {
+      return _buildFallback();
     }
-
-    // 2. Absolute or Relative Local Disk File (e.g. C:/..., D:/..., assets/images/new_file.jpg)
-    if (!kIsWeb) {
-      try {
-        File file = File(imagePath);
-        if (!file.existsSync()) {
-          file = File('${Directory.current.path}/$imagePath');
-        }
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            width: width,
-            height: height,
-            fit: fit,
-            errorBuilder: (context, error, stackTrace) => _buildFallback(),
-          );
-        }
-      } catch (_) {
-        // Fallback to asset loading if file check fails
-      }
-    }
-
-    // 3. Project Asset Image (e.g. assets/images/...)
-    if (!imagePath.startsWith('assets/')) {
-      imagePath = 'assets/images/$imagePath';
-    }
-
-    return Image.asset(
-      imagePath,
-      width: width,
-      height: height,
-      fit: fit,
-      errorBuilder: (context, error, stackTrace) => _buildFallback(),
-    );
   }
 
   Widget _buildFallback() {
