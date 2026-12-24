@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'admin/admin_dashboard_screen.dart';
 import 'login_screen.dart';
 import 'payment_screen.dart';
 
@@ -11,66 +10,26 @@ class ProfileScreen extends StatelessWidget {
     required this.userEmail,
   });
 
-  bool get _isAdmin =>
-      userEmail.toLowerCase().contains('admin') ||
-      userEmail.toLowerCase().contains('vorn') ||
-      userEmail.toLowerCase().contains('khoun');
-
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Column(
-              children: [
-                const CircleAvatar(
-                  radius: 45,
-                  backgroundColor: Colors.indigoAccent,
-                  backgroundImage: AssetImage('assets/images/profile.jpg'),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  userEmail,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _isAdmin
-                        ? Colors.amber.shade100
-                        : Colors.indigo.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _isAdmin ? 'System Administrator' : 'Customer Account',
-                    style: TextStyle(
-                      color: _isAdmin
-                          ? Colors.amber.shade900
-                          : Colors.indigo.shade800,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          CircleAvatar(
+            radius: 45,
+            backgroundColor: Colors.indigoAccent,
+            backgroundImage: const AssetImage('assets/images/profile.jpg'),
           ),
+          const SizedBox(height: 12),
+          Text(
+            userEmail,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text('Premium Customer', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 24),
-
-          // Account Options Section
-          const Text(
-            'Account Settings',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: Colors.grey,
-            ),
-          ),
-          const SizedBox(height: 8),
+          const Divider(),
           ListTile(
             leading: const Icon(Icons.location_on_outlined),
             title: const Text('Shipping Address'),
@@ -114,40 +73,6 @@ class ProfileScreen extends StatelessWidget {
               );
             },
           ),
-
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 8),
-
-          // Administration Section
-          const Text(
-            'Administration',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: Colors.grey,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.admin_panel_settings, color: Colors.indigo),
-            title: const Text(
-              'Admin Panel (Dashboard, Orders, Users)',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: const Text('Manage categories, products, orders & users'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => AdminDashboardScreen(adminEmail: userEmail),
-                ),
-              );
-            },
-          ),
-
-          const SizedBox(height: 16),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
