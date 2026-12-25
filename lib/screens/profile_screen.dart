@@ -149,37 +149,39 @@ class ProfileScreen extends StatelessWidget {
             },
           ),
 
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 8),
+          if (_isAdmin) ...[
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 8),
 
-          // Administration Section
-          const Text(
-            'Administration',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: Colors.grey,
+            // Administration Section
+            const Text(
+              'Administration',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.admin_panel_settings, color: Colors.indigo),
-            title: const Text(
-              'Admin Panel (Dashboard, Orders, Users)',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings, color: Colors.indigo),
+              title: const Text(
+                'Admin Panel (Dashboard, Orders, Users)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text('Manage categories, products, orders & users'),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => AdminDashboardScreen(adminEmail: userEmail),
+                  ),
+                );
+              },
             ),
-            subtitle: const Text('Manage categories, products, orders & users'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => AdminDashboardScreen(adminEmail: userEmail),
-                ),
-              );
-            },
-          ),
+          ],
 
           const SizedBox(height: 16),
           const Divider(),
