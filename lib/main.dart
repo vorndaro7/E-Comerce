@@ -1,6 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'screens/login_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/payment_screen.dart';
+import 'screens/admin/admin_dashboard_screen.dart';
+import 'screens/product_detail_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'models/product.dart';
 
 void main() {
   runApp(const EcommerceApp());
@@ -28,9 +34,56 @@ class EcommerceApp extends StatelessWidget {
       builder: (context, child) {
         return WebFrameWrapper(child: child ?? const SizedBox());
       },
-      home: const LoginScreen(),
+      initialRoute: '/',
+      onGenerateInitialRoutes: (initialRoute) => [
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/'),
+          builder: (_) => const _StartupScreen(),
+        ),
+      ],
+      onGenerateRoute: (settings) {
+        switch (settings.name) {
+          case '/login':
+            return MaterialPageRoute<void>(settings: settings, builder: (_) => const LoginScreen());
+          case '/home':
+            final email = settings.arguments as String? ?? 'Guest User';
+            return MaterialPageRoute<void>(settings: settings, builder: (_) => HomeScreen(userEmail: email));
+          case '/payment':
+            return MaterialPageRoute<void>(settings: settings, builder: (_) => const PaymentScreen());
+          case '/admin':
+            final email = settings.arguments as String? ?? 'admin@example.com';
+            return MaterialPageRoute<void>(settings: settings, builder: (_) => AdminDashboardScreen(adminEmail: email));
+          case '/product':
+            final args = settings.arguments as ProductRouteArguments;
+            return MaterialPageRoute<void>(settings: settings, builder: (_) => ProductDetailScreen(product: args.product, onAddToCart: args.onAddToCart));
+          default:
+            return MaterialPageRoute<void>(settings: settings, builder: (_) => const LoginScreen());
+        }
+      },
     );
   }
+}
+
+class ProductRouteArguments {
+  const ProductRouteArguments(this.product, this.onAddToCart);
+  final Product product;
+  final Function(Product product, int quantity)? onAddToCart;
+}
+
+class _StartupScreen extends StatelessWidget {
+  const _StartupScreen();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: SharedPreferences.getInstance().then((prefs) => prefs.getString('active_session')),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      final email = snapshot.data;
+      return email == null || email.isEmpty ? const LoginScreen() : HomeScreen(userEmail: email);
+    },
+  );
 }
 
 class WebFrameWrapper extends StatelessWidget {

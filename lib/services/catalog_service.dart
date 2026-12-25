@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/category.dart';
 import '../models/product.dart';
 
@@ -16,6 +17,31 @@ class CatalogService extends ChangeNotifier {
 
   late List<Category> _categories;
   late List<Product> _products;
+  String? _activeUserId;
+
+  Future<void> loadUserFavorites(String userId) async {
+    _activeUserId = userId.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    final ids = prefs.getStringList('favorites_$_activeUserId') ?? const <String>[];
+    for (final product in _products) {
+      product.isFavorite = ids.contains(product.id);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _saveFavorites() async {
+    final userId = _activeUserId;
+    if (userId == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('favorites_$userId',
+        _products.where((product) => product.isFavorite).map((product) => product.id).toList());
+  }
+
+  void clearInMemoryFavorites() {
+    for (final product in _products) { product.isFavorite = false; }
+    _activeUserId = null;
+    notifyListeners();
+  }
 
   List<Category> get categories => List.unmodifiable(_categories);
   List<Product> get products => List.unmodifiable(_products);
@@ -55,21 +81,16 @@ class CatalogService extends ChangeNotifier {
     }
   }
 
-  void deleteCategory(String id) {
+  bool deleteCategory(String id) {
     final index = _categories.indexWhere((c) => c.id == id);
     if (index != -1) {
       final categoryName = _categories[index].name;
+      if (getProductCountForCategory(categoryName) > 0) return false;
       _categories.removeAt(index);
-
-      // Reassign or keep products under Uncategorized if their category is deleted
-      for (int i = 0; i < _products.length; i++) {
-        if (_products[i].category == categoryName) {
-          _products[i] = _products[i].copyWith(category: 'Uncategorized');
-        }
-      }
-
       notifyListeners();
+      return true;
     }
+    return false;
   }
 
   // ==================== Product CRUD ====================
@@ -87,6 +108,15 @@ class CatalogService extends ChangeNotifier {
     }
   }
 
+  void decreaseStock(String productId, int quantity) {
+    final index = _products.indexWhere((product) => product.id == productId);
+    if (index < 0) return;
+    final product = _products[index];
+    _products[index] = product.copyWith(
+        stock: (product.stock - quantity).clamp(0, product.stock).toInt());
+    notifyListeners();
+  }
+
   void deleteProduct(String id) {
     _products.removeWhere((p) => p.id == id);
     notifyListeners();
@@ -97,6 +127,7 @@ class CatalogService extends ChangeNotifier {
     if (index != -1) {
       _products[index].isFavorite = !_products[index].isFavorite;
       notifyListeners();
+      _saveFavorites();
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/checkout_preferences.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key});
@@ -8,7 +9,8 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
-  String _selectedPaymentMethod = 'Cash on Delivery';
+  final CheckoutPreferences _preferences = CheckoutPreferences.instance;
+  String get _selectedPaymentMethod => _preferences.paymentMethod;
 
   @override
   Widget build(BuildContext context) {
@@ -97,9 +99,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     return InkWell(
       onTap: () {
-        setState(() {
-          _selectedPaymentMethod = value;
-        });
+        setState(() => _preferences.setPaymentMethod(value));
         ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +18,7 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
   final CatalogService _catalogService = CatalogService.instance;
   String _searchQuery = '';
   String _selectedCategoryFilter = 'All';
+  Uint8List? _pickedImageBytes;
 
   final List<String> _availableAssetImages = [
     'assets/images/headphones.jpg',
@@ -71,59 +72,34 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
   Future<void> _pickImageFromComputer(
       StateSetter setDialogState, TextEditingController imageController) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final pickedFiles = await FilePicker.pickFiles(
         type: FileType.image,
-        allowMultiple: false,
-        withData: true,
       );
 
-      if (result != null && result.files.isNotEmpty) {
-        final pickedFile = result.files.single;
+      if (pickedFiles.isNotEmpty) {
+        final pickedFile = pickedFiles.first;
+        final bytes = await pickedFile.readAsBytes();
         final fileName = pickedFile.name;
         String finalPath = '';
 
-        if (kIsWeb || pickedFile.bytes != null) {
-          final bytes = pickedFile.bytes;
-          if (bytes != null) {
-            final base64Str = base64Encode(bytes);
-            final ext = fileName.toLowerCase();
-            final mimeType = ext.endsWith('.png')
-                ? 'image/png'
-                : ext.endsWith('.gif')
-                    ? 'image/gif'
-                    : ext.endsWith('.webp')
-                        ? 'image/webp'
-                        : 'image/jpeg';
-            finalPath = 'data:$mimeType;base64,$base64Str';
-          } else {
-            finalPath = fileName;
-          }
+        if (kIsWeb) {
+          final base64Str = base64Encode(bytes);
+          final ext = fileName.toLowerCase();
+          final mimeType = ext.endsWith('.png')
+              ? 'image/png'
+              : ext.endsWith('.gif')
+                  ? 'image/gif'
+                  : ext.endsWith('.webp')
+                      ? 'image/webp'
+                      : 'image/jpeg';
+          finalPath = 'data:$mimeType;base64,$base64Str';
         } else {
-          final pickedPath = pickedFile.path;
-          if (pickedPath != null) {
-            try {
-              final sourceFile = File(pickedPath);
-              final currentDir = Directory.current.path;
-              final targetDir = Directory('$currentDir/assets/images');
-              if (!targetDir.existsSync()) {
-                targetDir.createSync(recursive: true);
-              }
-              final targetFile = File('${targetDir.path}/$fileName');
-              if (sourceFile.path != targetFile.path) {
-                await sourceFile.copy(targetFile.path);
-              }
-              finalPath = 'assets/images/$fileName';
-            } catch (err) {
-              debugPrint('Failed to copy file: $err');
-              finalPath = pickedPath;
-            }
-          } else {
-            finalPath = fileName;
-          }
+          _pickedImageBytes = bytes;
+          finalPath = fileName;
         }
 
         if (finalPath.isNotEmpty) {
-          if (!_availableAssetImages.contains(finalPath)) {
+          if (kIsWeb && !_availableAssetImages.contains(finalPath)) {
             _availableAssetImages.insert(0, finalPath);
           }
 
@@ -138,6 +114,7 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
   }
 
   void _showProductDialog({Product? productToEdit}) {
+    _pickedImageBytes = productToEdit?.imageBytes;
     final isEditing = productToEdit != null;
     final nameController =
         TextEditingController(text: isEditing ? productToEdit.name : '');
@@ -145,6 +122,8 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
         text: isEditing ? productToEdit.price.toString() : '');
     final ratingController = TextEditingController(
         text: isEditing ? productToEdit.rating.toString() : '4.5');
+    final stockController = TextEditingController(
+        text: isEditing ? productToEdit.stock.toString() : '10');
     final descController = TextEditingController(
         text: isEditing ? productToEdit.description : '');
     final imageController = TextEditingController(
@@ -181,6 +160,7 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
               category: selectedCategory,
               price: double.tryParse(priceController.text) ?? 0.0,
               rating: double.tryParse(ratingController.text) ?? 5.0,
+              stock: int.tryParse(stockController.text) ?? 10,
               image: currentImageStr,
               color: selectedColor,
               description: descController.text,
@@ -356,9 +336,26 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                         ),
                         const SizedBox(height: 12),
 
+                        TextFormField(
+                          controller: stockController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Stock quantity',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            final stock = int.tryParse(value?.trim() ?? '');
+                            if (stock == null || stock < 0) {
+                              return 'Enter a stock quantity of 0 or more';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+
                         // Category Dropdown
                         DropdownButtonFormField<String>(
-                          value: selectedCategory,
+                          initialValue: selectedCategory,
                           decoration: const InputDecoration(
                             labelText: 'Category',
                             border: OutlineInputBorder(),
@@ -395,8 +392,12 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                                   if (value == null || value.isEmpty) {
                                     return 'Enter price';
                                   }
-                                  if (double.tryParse(value) == null) {
-                                    return 'Invalid price';
+                                  final price = double.tryParse(value.trim());
+                                  if (price == null || !price.isFinite) {
+                                    return 'Enter a valid price';
+                                  }
+                                  if (price <= 0) {
+                                    return 'Price must be greater than 0';
                                   }
                                   return null;
                                 },
@@ -418,7 +419,7 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                                     return 'Enter rating';
                                   }
                                   final r = double.tryParse(value);
-                                  if (r == null || r < 0 || r > 5) {
+                                  if (r == null || !r.isFinite || r < 0 || r > 5) {
                                     return '0 to 5';
                                   }
                                   return null;
@@ -432,8 +433,8 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                         TextFormField(
                           controller: imageController,
                           decoration: InputDecoration(
-                            labelText: 'Image File Path / Data URI',
-                            hintText: 'assets/images/headphones.jpg',
+                            labelText: 'Image URL / Asset Path',
+                            hintText: 'https://example.com/product.jpg',
                             prefixIcon: const Icon(Icons.image),
                             suffixIcon: IconButton(
                               icon: const Icon(Icons.folder_open),
@@ -512,21 +513,14 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
                       final messenger = ScaffoldMessenger.of(context);
-                      final price =
-                          double.tryParse(priceController.text.trim()) ?? 0.0;
-                      final rating =
-                          double.tryParse(ratingController.text.trim()) ?? 5.0;
+                      final price = double.parse(priceController.text.trim());
+                      final rating = double.parse(ratingController.text.trim());
+                      final stock = int.parse(stockController.text.trim());
                       var imgPath = imageController.text.trim().isEmpty
                           ? _availableAssetImages.first
                           : imageController.text.trim();
 
-                      if (!imgPath.startsWith('assets/') &&
-                          !imgPath.startsWith('http://') &&
-                          !imgPath.startsWith('https://') &&
-                          !imgPath.startsWith('data:') &&
-                          !File(imgPath).existsSync()) {
-                        imgPath = 'assets/images/$imgPath';
-                      }
+          final imageBytes = kIsWeb ? null : _pickedImageBytes;
 
                       if (isEditing) {
                         final updated = productToEdit.copyWith(
@@ -534,7 +528,9 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                           category: selectedCategory,
                           price: price,
                           rating: rating,
+                          stock: stock,
                           image: imgPath,
+                          imageBytes: imageBytes,
                           description: descController.text.trim(),
                           color: selectedColor,
                         );
@@ -546,7 +542,9 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
                           category: selectedCategory,
                           price: price,
                           rating: rating,
+                          stock: stock,
                           image: imgPath,
+                          imageBytes: imageBytes,
                           icon: Icons.shopping_bag,
                           color: selectedColor,
                           description: descController.text.trim(),
@@ -572,7 +570,14 @@ class _ProductManagementScreenState extends State<ProductManagementScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      nameController.dispose();
+      priceController.dispose();
+      ratingController.dispose();
+      stockController.dispose();
+      descController.dispose();
+      imageController.dispose();
+    });
   }
 
   void _confirmDeleteProduct(Product product) {

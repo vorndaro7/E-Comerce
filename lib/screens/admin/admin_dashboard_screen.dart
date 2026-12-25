@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/catalog_service.dart';
+import '../../services/order_service.dart';
 import 'category_management_screen.dart';
 import 'product_management_screen.dart';
 
@@ -19,17 +20,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final CatalogService _catalogService = CatalogService.instance;
+  final OrderService _orderService = OrderService.instance;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
     _catalogService.addListener(_onCatalogChanged);
+    _orderService.addListener(_onCatalogChanged);
   }
 
   @override
   void dispose() {
     _catalogService.removeListener(_onCatalogChanged);
+    _orderService.removeListener(_onCatalogChanged);
     _tabController.dispose();
     super.dispose();
   }
@@ -152,7 +156,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ),
               _buildStatCard(
                 title: 'Total Orders',
-                count: '12',
+                count: '${_orderService.orders.length}',
                 icon: Icons.local_shipping,
                 color: Colors.orange,
                 onTap: () => _tabController.animateTo(3),
@@ -324,14 +328,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   Widget _buildOrdersTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildOrderCard('ORD-1042', 'Customer: Dara Vorn', '\$179.99', 'Processing', Colors.orange),
-        _buildOrderCard('ORD-1041', 'Customer: Khoun Nat', '\$249.99', 'Shipped', Colors.blue),
-        _buildOrderCard('ORD-1040', 'Customer: Alice Smith', '\$45.00', 'Delivered', Colors.green),
-      ],
-    );
+    final orders = _orderService.orders.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (orders.isEmpty) return const Center(child: Text('No orders yet.'));
+    return ListView.builder(padding: const EdgeInsets.all(16), itemCount: orders.length,
+      itemBuilder: (context, index) {
+        final order = orders[index];
+        return Card(margin: const EdgeInsets.only(bottom: 12), child: ListTile(
+          title: Text(order.id, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text('${order.items.length} items · ${order.paymentMethod}\nTotal: \$${order.total.toStringAsFixed(2)}'),
+          isThreeLine: true,
+          trailing: DropdownButton<String>(value: order.status,
+            items: const ['Processing', 'Shipped', 'Delivered'].map((status) => DropdownMenuItem(value: status, child: Text(status))).toList(),
+            onChanged: (status) { if (status != null) _orderService.updateStatus(order.id, status); }),
+        ));
+      });
   }
 
   Widget _buildOrderCard(

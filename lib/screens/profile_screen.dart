@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/cart_service.dart';
+import '../services/catalog_service.dart';
 import 'admin/admin_dashboard_screen.dart';
 import 'login_screen.dart';
 import 'payment_screen.dart';
+import '../services/checkout_preferences.dart';
 
 class ProfileScreen extends StatelessWidget {
   final String userEmail;
@@ -15,6 +19,44 @@ class ProfileScreen extends StatelessWidget {
       userEmail.toLowerCase().contains('admin') ||
       userEmail.toLowerCase().contains('vorn') ||
       userEmail.toLowerCase().contains('khoun');
+
+  void _editAddress(BuildContext context) {
+    final controller = TextEditingController(
+        text: CheckoutPreferences.instance.deliveryAddress);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Shipping Address'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Delivery address'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final address = controller.text.trim();
+              if (address.length < 8) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(
+                    content: Text('Enter an address with at least 8 characters.'),
+                  ),
+                );
+                return;
+              }
+              CheckoutPreferences.instance.setDeliveryAddress(address);
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,33 +113,25 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.location_on_outlined),
-            title: const Text('Shipping Address'),
-            subtitle: const Text('123 Main Street, Phnom Penh'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () {
-              ScaffoldMessenger.of(context).clearSnackBars();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Shipping address configured.'),
-                  duration: Duration(milliseconds: 1200),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.payment_outlined),
-            title: const Text('Payment Methods'),
-            subtitle: const Text('Default: Pay in Cash (Cash on Delivery)'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const PaymentScreen()),
-              );
-            },
+          AnimatedBuilder(
+            animation: CheckoutPreferences.instance,
+            builder: (context, _) => Column(children: [
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Shipping Address'),
+                subtitle: Text(CheckoutPreferences.instance.deliveryAddress),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => _editAddress(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.payment_outlined),
+                title: const Text('Payment Methods'),
+                subtitle: Text('Selected: ${CheckoutPreferences.instance.paymentMethod}'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (context) => const PaymentScreen())),
+              ),
+            ]),
           ),
           ListTile(
             leading: const Icon(Icons.settings_outlined),
@@ -153,10 +187,15 @@ class ProfileScreen extends StatelessWidget {
             leading: const Icon(Icons.logout, color: Colors.red),
             title: const Text('Sign Out', style: TextStyle(color: Colors.red)),
             onTap: () {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (context) => const LoginScreen()),
-              );
+              CartService.instance.clearInMemory();
+              CatalogService.instance.clearInMemoryFavorites();
+              SharedPreferences.getInstance().then((prefs) async {
+                await prefs.remove('active_session');
+                if (context.mounted) {
+                  Navigator.pushReplacement(context,
+                    MaterialPageRoute(builder: (context) => const LoginScreen()));
+                }
+              });
             },
           ),
         ],

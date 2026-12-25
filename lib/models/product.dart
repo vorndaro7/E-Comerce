@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -9,9 +10,11 @@ class Product {
   final double price;
   final double rating;
   final String image;
+  final Uint8List? imageBytes;
   final IconData? icon;
   final Color color;
   final String description;
+  final int stock;
   bool isFavorite;
 
   Product({
@@ -21,9 +24,11 @@ class Product {
     required this.price,
     required this.rating,
     required this.image,
+    this.imageBytes,
     this.icon,
     required this.color,
     required this.description,
+    this.stock = 10,
     this.isFavorite = false,
   });
 
@@ -34,9 +39,11 @@ class Product {
     double? price,
     double? rating,
     String? image,
+    Uint8List? imageBytes,
     IconData? icon,
     Color? color,
     String? description,
+    int? stock,
     bool? isFavorite,
   }) {
     return Product(
@@ -46,9 +53,11 @@ class Product {
       price: price ?? this.price,
       rating: rating ?? this.rating,
       image: image ?? this.image,
+      imageBytes: imageBytes ?? this.imageBytes,
       icon: icon ?? this.icon,
       color: color ?? this.color,
       description: description ?? this.description,
+      stock: stock ?? this.stock,
       isFavorite: isFavorite ?? this.isFavorite,
     );
   }
@@ -140,6 +149,11 @@ class ProductImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String imagePath = product.image.trim();
+
+    if (product.imageBytes != null) {
+      return Image.memory(product.imageBytes!, width: width, height: height,
+          fit: fit, errorBuilder: (context, error, stackTrace) => _buildFallback());
+    }
 
     if (imagePath.isEmpty) {
       return _buildFallback();

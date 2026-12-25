@@ -131,6 +131,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       fontSize: 15,
                     ),
                   ),
+                  if (product.stock <= 0) ...[
+                    const SizedBox(height: 12),
+                    const Text('Out of stock', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                  ],
                   const SizedBox(height: 24),
                   Text(
                     'Quantity',
@@ -155,7 +159,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         ),
                       ),
                       IconButton(
-                        onPressed: () => setState(() => _quantity++),
+                        onPressed: _quantity < product.stock
+                            ? () => setState(() => _quantity++)
+                            : null,
                         icon: const Icon(Icons.add_circle_outline),
                       ),
                     ],
@@ -183,7 +189,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () {
+                  onPressed: product.stock <= 0 ? null : () {
                     if (widget.onAddToCart != null) {
                       widget.onAddToCart!(product, _quantity);
                     } else {
@@ -205,7 +211,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     }
                   },
                   icon: const Icon(Icons.shopping_cart_outlined),
-                  label: const Text('Add to Cart'),
+                  label: Text(product.stock <= 0 ? 'Out of stock' : 'Add to Cart'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     backgroundColor: theme.primaryColor,

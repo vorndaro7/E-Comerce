@@ -188,7 +188,10 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      nameController.dispose();
+      descController.dispose();
+    });
   }
 
   void _confirmDeleteCategory(Category category) {
@@ -204,23 +207,24 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
           title: const Text('Delete Category'),
           content: Text(
             count > 0
-                ? 'Category "${category.name}" has $count product(s). Deleting it will set those products\' category to "Uncategorized". Are you sure?'
+                ? 'Move or delete its $count ${count == 1 ? 'product' : 'products'} first.'
                 : 'Are you sure you want to delete category "${category.name}"?',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(count > 0 ? 'Close' : 'Cancel'),
             ),
-            ElevatedButton(
+            if (count == 0) ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
               ),
               onPressed: () {
                 final messenger = ScaffoldMessenger.of(context);
-                _catalogService.deleteCategory(category.id);
+                final deleted = _catalogService.deleteCategory(category.id);
                 Navigator.pop(context);
+                if (!deleted) return;
                 messenger.showSnackBar(
                   SnackBar(
                     content: Text('Category "${category.name}" deleted.'),

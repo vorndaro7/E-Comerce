@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import '../models/cart_item.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/product.dart';
 import '../services/catalog_service.dart';
+import '../services/cart_service.dart';
 import 'admin/admin_dashboard_screen.dart';
 import 'cart_screen.dart';
 import 'favorite_screen.dart';
@@ -23,8 +24,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedBottomNavIndex = 0;
   String _selectedCategory = 'All';
   String _searchQuery = '';
-  final List<CartItem> _cartItems = [];
+  String _sortOrder = 'featured';
+  RangeValues _priceRange = const RangeValues(0, 1500);
   final CatalogService _catalogService = CatalogService.instance;
+  final CartService _cartService = CartService.instance;
 
   bool get _isAdmin =>
       widget.userEmail.toLowerCase().contains('admin') ||
@@ -35,11 +38,30 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _catalogService.addListener(_onCatalogChanged);
+    _cartService.addListener(_onCatalogChanged);
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('active_session', widget.userEmail.trim().toLowerCase());
+    await _catalogService.loadUserFavorites(widget.userEmail);
+    await _cartService.setActiveUser(widget.userEmail);
+  }
+
+  Future<void> _logout() async {
+    _cartService.clearInMemory();
+    _catalogService.clearInMemoryFavorites();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('active_session');
+    if (!mounted) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
   }
 
   @override
   void dispose() {
     _catalogService.removeListener(_onCatalogChanged);
+    _cartService.removeListener(_onCatalogChanged);
     super.dispose();
   }
 
@@ -48,13 +70,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   int get _totalCartCount {
-    return _cartItems.fold(0, (sum, item) => sum + item.quantity);
+    return _cartService.itemCount;
   }
 
   List<String> get _categories => _catalogService.categoryNames;
 
   List<Product> get _filteredProducts {
-    return _catalogService.products.where((product) {
+    final products = _catalogService.products.where((product) {
       final matchesCategory =
           _selectedCategory == 'All' || product.category == _selectedCategory;
       final matchesSearch = product.name
@@ -63,20 +85,21 @@ class _HomeScreenState extends State<HomeScreen> {
           product.category
               .toLowerCase()
               .contains(_searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesSearch &&
+          product.price >= _priceRange.start && product.price <= _priceRange.end;
     }).toList();
+    if (_sortOrder == 'priceLow') {
+      products.sort((a, b) => a.price.compareTo(b.price));
+    } else if (_sortOrder == 'priceHigh') {
+      products.sort((a, b) => b.price.compareTo(a.price));
+    } else if (_sortOrder == 'rating') {
+      products.sort((a, b) => b.rating.compareTo(a.rating));
+    }
+    return products;
   }
 
   void _addToCart(Product product, [int quantity = 1]) {
-    setState(() {
-      final existingIndex =
-          _cartItems.indexWhere((item) => item.product.id == product.id);
-      if (existingIndex >= 0) {
-        _cartItems[existingIndex].quantity += quantity;
-      } else {
-        _cartItems.add(CartItem(product: product, quantity: quantity));
-      }
-    });
+    _cartService.addProduct(product.id, quantity);
 
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
@@ -97,40 +120,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _catalogService.toggleFavorite(product.id);
   }
 
-  void _updateCartQuantity(CartItem item, int delta) {
-    setState(() {
-      item.quantity += delta;
-      if (item.quantity <= 0) {
-        _cartItems.remove(item);
-      }
-    });
-  }
-
-  void _removeFromCart(CartItem item) {
-    setState(() {
-      _cartItems.remove(item);
-    });
-  }
-
-  void _clearCart() {
-    setState(() {
-      _cartItems.clear();
-    });
-  }
-
   void _openCartScreen() {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => CartScreen(
-          cartItems: _cartItems,
-          onUpdateQuantity: _updateCartQuantity,
-          onRemoveItem: _removeFromCart,
-          onClearCart: _clearCart,
-        ),
+        builder: (context) => const CartScreen(),
       ),
     ).then((_) {
-      setState(() {});
+      if (mounted) setState(() {});
     });
   }
 
@@ -237,12 +234,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'Logout',
-            onPressed: () {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (context) => const LoginScreen()),
-              );
-            },
+              onPressed: _logout,
           ),
         ],
       ),
@@ -355,6 +347,38 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
+
+                  Card(
+                    color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        DropdownButtonFormField<String>(
+                          value: _sortOrder,
+                          decoration: const InputDecoration(labelText: 'Sort products', border: InputBorder.none),
+                          items: const [
+                            DropdownMenuItem(value: 'featured', child: Text('Featured')),
+                            DropdownMenuItem(value: 'priceLow', child: Text('Price: Low to High')),
+                            DropdownMenuItem(value: 'priceHigh', child: Text('Price: High to Low')),
+                            DropdownMenuItem(value: 'rating', child: Text('Rating: Highest First')),
+                          ],
+                          onChanged: (value) { if (value != null) setState(() => _sortOrder = value); },
+                        ),
+                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                          const Text('Price range'),
+                          Text('\$${_priceRange.start.toStringAsFixed(0)} - \$${_priceRange.end.toStringAsFixed(0)}'),
+                        ]),
+                        RangeSlider(
+                          min: 0,
+                          max: 1500,
+                          values: _priceRange,
+                          divisions: 30,
+                          onChanged: (range) => setState(() => _priceRange = range),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
 
                   // Promotional Banner
                   Container(
@@ -628,7 +652,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           fontSize: 15,
                         ),
                       ),
-                      InkWell(
+                      if (product.stock <= 0)
+                        const Text('Out of stock', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold))
+                      else InkWell(
                         onTap: () => _addToCart(product),
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
